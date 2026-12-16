@@ -2025,7 +2025,7 @@
         <div class="screen" id="screen-learn">
             <button class="home-back-btn" onclick="goToStep('home')">🏠 بازگشت به منو</button>
             <div class="card">
-                <div class="modes" style="margin-bottom:16px;"><button class="mode-card selected" onclick="switchSectionOperation('multiply','learn')">✖️ آموزش ضرب</button><button class="mode-card" onclick="switchSectionOperation('divide','learn')">➗ آموزش تقسیم</button></div>
+                <div class="modes" style="margin-bottom:16px;"><button class="mode-card selected" data-section-operation="multiply" onclick="switchSectionOperation('multiply','learn')">✖️ آموزش ضرب</button><button class="mode-card" data-section-operation="divide" onclick="switchSectionOperation('divide','learn')">➗ آموزش تقسیم</button></div>
                 <h2 id="learn-heading">📖 جدول ضرب را ببینید و یاد بگیرید</h2>
                 <p style="color: #b2bec3; margin-bottom: 15px;">روی هر عدد کلیک کنید تا جدول ضرب آن و ترکیب‌های هم‌ارزش را ببینید:</p>
                 <div class="multiples-grid" id="learn-multiples"></div>
@@ -2120,7 +2120,7 @@
         <div class="screen" id="screen-stats">
             <button class="home-back-btn" onclick="goToStep('home')">🏠 بازگشت به منو</button>
             <div class="card">
-                <div class="modes"><button class="mode-card selected" onclick="switchSectionOperation('multiply','stats')">✖️ آمار ضرب</button><button class="mode-card" onclick="switchSectionOperation('divide','stats')">➗ آمار تقسیم</button></div>
+                <div class="modes"><button class="mode-card selected" data-section-operation="multiply" onclick="switchSectionOperation('multiply','stats')">✖️ آمار ضرب</button><button class="mode-card" data-section-operation="divide" onclick="switchSectionOperation('divide','stats')">➗ آمار تقسیم</button></div>
                 <h2 id="stats-heading">📊 آمار ضرب شما</h2>
                 <div class="results-details" style="grid-template-columns: repeat(2, 1fr);">
                     <div class="result-item">
@@ -2142,7 +2142,7 @@
                 </div>
             </div>
             <div class="card">
-                <h2>🎯 ضعیف‌ترین مضرب‌ها</h2>
+                <h2 id="weak-heading">🎯 ضعیف‌ترین مضرب‌ها</h2>
                 <p style="color: #b2bec3;" id="weak-tables">هنوز بازی نکرده‌اید. بازی کنید تا آمارتان ثبت شود!</p>
             </div>
             <button class="select-all-btn" onclick="resetStats()" style="display: block; margin: 20px auto; border-color: #ff6b6b; color: #ff6b6b;">🗑️ پاک کردن آمار</button>
@@ -2758,6 +2758,10 @@
             gameState.operation = operation;
             loadOperationStats();
             updateOperationText();
+            const sectionScreen = document.getElementById(`screen-${section}`);
+            sectionScreen?.querySelectorAll('[data-section-operation]').forEach(button => {
+                button.classList.toggle('selected', button.dataset.sectionOperation === operation);
+            });
             if (section === 'learn') {
                 document.getElementById('learn-heading').textContent = operation === 'divide' ? '📖 تقسیم را ببینید و یاد بگیرید' : '📖 جدول ضرب را ببینید و یاد بگیرید';
                 document.querySelector('#equiv-tables-card').style.display = operation === 'divide' ? 'none' : '';
@@ -3242,16 +3246,46 @@
             const avg = total > 0 ? Math.round((stats.totalCorrect / total) * 100) : 0;
             document.getElementById('avg-accuracy').textContent = toPersianNum(avg) + '٪';
 
-            // Weak tables
-            const weakEntries = Object.entries(stats.weakTables).sort((a, b) => b[1] - a[1]).slice(0, 5);
-            if (weakEntries.length > 0) {
-                let html = 'این مضرب‌ها را بیشتر تمرین کنید:<br><br>';
-                weakEntries.forEach(([key, count]) => {
-                    const [a, b] = key.split('x');
-                    html += `❌ <span class="ltr-expr">${toPersianNum(a)} ${gameState.operation === 'divide' ? '÷' : '×'} ${toPersianNum(b)}</span> (${toPersianNum(count)} بار اشتباه)<br>`;
-                });
-                document.getElementById('weak-tables').innerHTML = html;
+            const weakHeading = document.getElementById('weak-heading');
+            const weakBox = document.getElementById('weak-tables');
+            const isDivision = gameState.operation === 'divide';
+            weakHeading.textContent = isDivision ? '🎯 مقسوم‌علیه‌های نیازمند تمرین' : '🎯 مضرب‌های نیازمند تمرین';
+            const entries = Object.entries(stats.weakTables || {});
+            if (!entries.length) {
+                weakBox.textContent = isDivision
+                    ? 'هنوز پاسخ اشتباه در تقسیم ثبت نشده است.'
+                    : 'هنوز پاسخ اشتباه در ضرب ثبت نشده است.';
+                return;
             }
+
+            if (isDivision) {
+                const divisorCounts = new Map();
+                entries.forEach(([key, count]) => {
+                    const parts = key.split('x').map(Number);
+                    const divisor = parts[1];
+                    const errors = Number(count);
+                    if (Number.isFinite(divisor) && divisor > 0 && Number.isFinite(errors) && errors > 0) {
+                        divisorCounts.set(divisor, (divisorCounts.get(divisor) || 0) + errors);
+                    }
+                });
+                const weakDivisors = [...divisorCounts].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 5);
+                if (!weakDivisors.length) {
+                    weakBox.textContent = 'هنوز پاسخ اشتباهِ قابل‌تحلیلی در تقسیم ثبت نشده است.';
+                    return;
+                }
+                weakBox.innerHTML = 'این مقسوم‌علیه‌ها را بیشتر تمرین کنید:<br><br>' + weakDivisors
+                    .map(([divisor, errors]) => `❌ <span class="ltr-expr">تقسیم بر ${toPersianNum(divisor)}</span> (${toPersianNum(errors)} بار اشتباه)<br>`).join('');
+                return;
+            }
+
+            const weakEntries = entries.sort((a, b) => Number(b[1]) - Number(a[1])).slice(0, 5);
+            const rows = weakEntries.map(([key, count]) => {
+                const [a, b] = key.split('x').map(Number);
+                const errors = Number(count);
+                if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(errors) || errors <= 0) return '';
+                return `❌ <span class="ltr-expr">${toPersianNum(a)} × ${toPersianNum(b)}</span> (${toPersianNum(errors)} بار اشتباه)<br>`;
+            }).filter(Boolean).join('');
+            weakBox.innerHTML = rows ? 'این مضرب‌ها را بیشتر تمرین کنید:<br><br>' + rows : 'هنوز پاسخ اشتباهِ قابل‌تحلیلی در ضرب ثبت نشده است.';
         }
 
         function resetStats() {

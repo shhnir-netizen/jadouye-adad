@@ -1,0 +1,2 @@
+[functions.jad-api]
+verify_jwt = false
