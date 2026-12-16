@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+bot.log
+bot_state.json
+config.json
+paper_trades.jsonl
+replay_trades.csv

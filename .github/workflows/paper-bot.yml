@@ -1,0 +1,68 @@
+# اجرای رایگان ربات در حالت کاغذی (paper) — بدون نیاز به کلید API یا پول
+# اجرا: هر ۱۵ دقیقه (schedule فقط بعد از ادغام در main فعال می‌شود)
+# یا دستی از تب Actions → «Paper Bot» → Run workflow
+name: Paper Bot
+
+on:
+  workflow_dispatch:            # اجرای دستی با کلیک
+  schedule:
+    - cron: '*/15 * * * *'      # هر ۱۵ دقیقه
+
+permissions:
+  contents: read
+
+jobs:
+  paper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: bot/requirements.txt
+
+      - name: نصب وابستگی‌ها
+        run: pip install -r bot/requirements.txt
+
+      - name: بازیابی وضعیت قبلی
+        uses: actions/cache/restore@v4
+        with:
+          path: bot/bot_state.json
+          key: bot-state-${{ github.run_id }}
+          restore-keys: |
+            bot-state-
+
+      - name: اجرای ربات (کاغذی — یک‌باره)
+        working-directory: bot
+        run: python trading_bot.py --mode paper --once --config config.github.json
+
+      - name: ذخیره‌ی وضعیت برای اجرای بعدی
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: bot/bot_state.json
+          key: bot-state-${{ github.run_id }}
+
+      - name: گزارش خلاصه
+        if: always()
+        working-directory: bot
+        run: |
+          {
+            echo '## 📊 گزارش ربات کاغذی'
+            echo '```'
+            tail -n 40 bot.log 2>/dev/null || echo 'لاگی ثبت نشد'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: آپلود لاگ و معاملات
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bot-run-${{ github.run_number }}
+          path: |
+            bot/bot.log
+            bot/paper_trades.jsonl
+          if-no-files-found: ignore

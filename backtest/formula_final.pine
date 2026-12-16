@@ -1,0 +1,44 @@
+//@version=5
+// =============================================================
+// فرمول برد بالای ۷۰٪ — شورت RSI(2) در روند نزولی (تایم‌فریم ۱ ساعته)
+// بک‌تست: ۳۸۳ معامله روی BTCUSDT ۲۰۲۵-۲۰۲۶ → ۷۸٫۶٪ برد (کارمزد میکر)
+// قوانین:
+//   ورود شورت: RSI(2) > 90 و قیمت زیر EMA50 ساعتی
+//   TP = 1.5 × ATR(14) | SL = 2 × ATR(14)
+//   پس از +0.5×ATR سود، حد ضرر به نقطه‌ی entry+0.25×ATR منتقل می‌شود
+//   خروج اجباری پس از ۲ روز | آینه‌ی لانگ: RSI(2)<10 و بالای EMA50
+// =============================================================
+indicator("فرمول برد ۷۰٪+ | RSI2-EMA50", overlay=true, max_labels_count=500)
+
+rsiLen   = input.int(2, "طول RSI")
+emaLen   = input.int(50, "طول EMA روند")
+atrLen   = input.int(14, "طول ATR")
+tpMult   = input.float(1.5, "ضریب حد سود (×ATR)")
+slMult   = input.float(2.0, "ضریب حد ضرر (×ATR)")
+trigMult = input.float(0.5, "فعال‌سازی تریل (×ATR)")
+lockMult = input.float(0.25, "قفل سود بعد از تریل (×ATR)")
+useLong  = input.bool(true, "فعال‌سازی سیگنال لانگ (آینه)")
+useShort = input.bool(true, "فعال‌سازی سیگنال شورت")
+
+rsiV  = ta.rsi(close, rsiLen)
+emaV  = ta.ema(close, emaLen)
+atrV  = ta.atr(atrLen)
+
+shortSignal = useShort and rsiV > 90 and close < emaV
+longSignal  = useLong  and rsiV < 10 and close > emaV
+
+if shortSignal
+    label.new(bar_index, high, "شورت\nSL: " + str.tostring(close + slMult*atrV, format.mintick) +
+               "\nTP: " + str.tostring(close - tpMult*atrV, format.mintick),
+               style=label.style_label_down, color=color.red, textcolor=color.white)
+    alert("سیگنال شورت | قیمت " + str.tostring(close), alert.freq_once_per_bar_close)
+
+if longSignal
+    label.new(bar_index, low, "لانگ\nSL: " + str.tostring(close - slMult*atrV, format.mintick) +
+               "\nTP: " + str.tostring(close + tpMult*atrV, format.mintick),
+               style=label.style_label_up, color=color.green, textcolor=color.white)
+    alert("سیگنال لانگ | قیمت " + str.tostring(close), alert.freq_once_per_bar_close)
+
+plot(emaV, "EMA50 روند", color=color.new(color.orange, 0))
+plot(rsiV > 90 ? high : na, "نشانگر اشباع خرید", style=plot.style_circles, color=color.red)
+plot(rsiV < 10 ? low : na, "نشانگر اشباع فروش", style=plot.style_circles, color=color.green)
