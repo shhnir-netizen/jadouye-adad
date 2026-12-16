@@ -27,6 +27,12 @@ const assert = require('node:assert/strict');
     exists(select 1 from pg_policies where schemaname='public' and policyname='students_admin_delete') as admin_delete_policy,
     exists(select 1 from pg_policies where schemaname='public' and policyname in ('students_public_insert','events_public_insert')) as public_insert_policy`);
   assert.deepEqual(r, { anon_student_insert:false, auth_event_insert:false, auth_student_delete:true, anon_student_delete:false, service_student_insert:true, service_event_insert:true, admin_delete_policy:true, public_insert_policy:false });
+  await db.exec(fs.readFileSync(path.join(__dirname, '..', 'supabase-rollback-secure-ingestion.sql'), 'utf8'));
+  const { rows: [restored] } = await db.query(`select
+    has_table_privilege('anon','public.students','insert') as anon_student_insert,
+    has_table_privilege('authenticated','public.activity_events','insert') as auth_event_insert,
+    (select count(*)::integer from pg_policies where schemaname='public' and policyname in ('students_public_insert','events_public_insert')) as policies`);
+  assert.deepEqual(restored, { anon_student_insert: true, auth_event_insert: true, policies: 2 });
   await db.close();
-  console.log('Secure ingestion permissions test passed');
+  console.log('Secure ingestion permissions and rollback test passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
