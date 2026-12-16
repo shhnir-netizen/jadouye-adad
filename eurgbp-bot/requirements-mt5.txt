@@ -1,0 +1,4 @@
+# Install on Windows x64 (Python 3.10 - 3.12 recommended) for direct MT5 execution.
+# The core strategy, risk engine, paper broker, backtester, and tests use only
+# Python's standard library and require no third-party packages.
+MetaTrader5>=5.0.45
