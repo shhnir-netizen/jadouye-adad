@@ -33,6 +33,8 @@ async function sendToSecureApi(action, payload, keepalive = false) {
   try {
     const response = await fetch(endpoint, {
       method: 'POST', keepalive,
+      // A stalled connection must not lock the queue indefinitely.
+      ...(globalThis.AbortSignal?.timeout ? { signal: AbortSignal.timeout(10000) } : {}),
       headers: { apikey: key, 'Content-Type': 'application/json' },
       body: JSON.stringify({ action, [action]: payload })
     });
