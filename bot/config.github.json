@@ -1,0 +1,14 @@
+{
+  "exchange_id": "lbank",
+  "symbol": "BTC/USDT:USDT",
+  "market_type": "swap",
+  "virtual_balance_usdt": 1000,
+  "risk_pct": 1.0,
+  "leverage": 1,
+  "enable_short": true,
+  "enable_long": false,
+  "entry_order": "market",
+  "poll_seconds": 30,
+  "disaster_buffer_atr": 1.0,
+  "state_file": "bot_state.json"
+}

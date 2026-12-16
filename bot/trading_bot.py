@@ -255,6 +255,12 @@ class LiveBroker:
             if pwd:
                 params["password"] = pwd
             self.ex = cls(params)
+        if cfg.get("sandbox"):
+            try:
+                self.ex.set_sandbox_mode(True)
+                log.info("حالت سندباکس (تست‌نت صرافی — پول مجازی) فعال شد.")
+            except Exception as e:
+                log.warning(f"این صرافی سندباکس ندارد: {e}")
         self.symbol = cfg["symbol"]
         self.paper = cfg.get("paper", True)
         self.paper_balance = float(cfg.get("virtual_balance_usdt", 1000))
@@ -393,9 +399,10 @@ class LiveBroker:
 
 
 # ---------------------------------------------------------------- حلقه‌ی اصلی زنده/کاغذی
-def run_live(cfg: dict):
+def run_live(cfg: dict, once: bool = False):
     """موتور (PaperBroker) مغز تصمیم‌گیری است — دقیقاً قوانین بک‌تست تأییدشده.
-    کارگزار (LiveBroker) دست‌های اجراست: ثبت سفارش و بستن موقعیت."""
+    کارگزار (LiveBroker) دست‌های اجراست: ثبت سفارش و بستن موقعیت.
+    once=True: همه‌ی کندل‌های جامانده را پردازش کن و خارج شو (برای اجرای دوره‌ای مثل GitHub Actions)."""
     broker = LiveBroker(cfg)
     enable_short = cfg.get("enable_short", True)
     enable_long = cfg.get("enable_long", False)
@@ -417,7 +424,7 @@ def run_live(cfg: dict):
                 last_refresh = time.time()
                 log.info(f"به‌روزرسانی: RSI2={rsi2:.1f} | EMA50={ema50:.2f} | ATR={atr:.2f}")
 
-            for row in broker.fetch_1m(limit=5)[:-1]:     # فقط کندل‌های بسته‌شده
+            for row in broker.fetch_1m(limit=100)[:-1]:    # کندل‌های بسته‌شده (با پوشش وقفه‌ها)
                 ts = datetime.fromtimestamp(row[0] / 1000, tz=timezone.utc)
                 ts_s = ts.isoformat()
                 if broker.last_bar_ts and ts_s <= broker.last_bar_ts:
@@ -445,6 +452,15 @@ def run_live(cfg: dict):
                     elif ev[0] == "exit":
                         _, res, price, side, qty = ev
                         log.info(f"خروج {res} @ {price:.2f}")
+                        if prev_pos is not None:
+                            r = ((price - prev_pos.entry) / (SL_MULT * prev_pos.atr)
+                                 * (1 if side == "long" else -1))
+                            fee_r = (prev_pos.entry + price) * FEE_SIDE / (SL_MULT * prev_pos.atr)
+                            rec = dict(t_in=str(prev_pos.entry_ts), t_out=str(ts),
+                                       side=side, res=res, entry=prev_pos.entry,
+                                       exit=price, r=r, net=r - fee_r)
+                            with open("paper_trades.jsonl", "a", encoding="utf-8") as f:
+                                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
                         if not broker.paper and prev_pos is not None:
                             broker.cancel_order(prev_pos.order_ids.get("tp"))
                             broker.cancel_order(prev_pos.order_ids.get("disaster"))
@@ -453,11 +469,16 @@ def run_live(cfg: dict):
                 broker.last_bar_ts = ts_s
                 broker._save_state()
 
+            if once:
+                log.info("اجرای یک‌باره تمام شد.")
+                break
             time.sleep(poll)
         except KeyboardInterrupt:
             log.info("توقف توسط کاربر.")
             break
         except Exception as e:
+            if once:
+                raise
             log.error(f"خطا در حلقه: {e} — تلاش مجدد تا ۶۰ ثانیه دیگر")
             time.sleep(60)
 
@@ -478,6 +499,7 @@ def main():
     ap.add_argument("--config", default="config.json", help="فایل کانفیگ (برای paper/live)")
     ap.add_argument("--out", default="replay_trades.csv", help="خروجی معاملات replay")
     ap.add_argument("--long", action="store_true", help="فعال‌سازی نسخه‌ی آینه‌ی لانگ در replay")
+    ap.add_argument("--once", action="store_true", help="یک اجرا و خروج (برای GitHub Actions / cron)")
     args = ap.parse_args()
 
     if args.mode == "replay":
@@ -487,7 +509,7 @@ def main():
     else:
         cfg = load_config(args.config)
         cfg["paper"] = (args.mode == "paper")
-        run_live(cfg)
+        run_live(cfg, once=args.once)
 
 
 if __name__ == "__main__":
