@@ -11,6 +11,7 @@
 - `supabase-edge-support.sql` — شناسهٔ رویداد و محدودکنندهٔ نرخ
 - `supabase-secure-ingestion.sql` — بستن نوشتن مستقیم، فقط پس از انتشار و آزمایش موفق
 - `supabase-admin-merge-students.sql` — تابع ادغام، نیازمند بررسی و آزمایش جداگانه
+- `supabase-rollback-admin-merge.sql` — بازگشت ایمن فقط زمانی که هیچ نگاشت ادغامی وجود ندارد؛ پس از ادغام واقعی به برنامهٔ بازیابی جداگانه نیاز است
 - `supabase-admin-delete-policy.sql` — مجوز حذف امن از داشبورد مدیر
 
 ## راه‌اندازی امنیتی (فقط در پروژهٔ Supabase اختصاصی بازی)

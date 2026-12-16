@@ -6,6 +6,9 @@ alter table public.students enable row level security; alter table public.activi
 create policy students_public_insert on public.students for insert to anon, authenticated with check (true);
 create policy events_public_insert on public.activity_events for insert to anon, authenticated with check (true);`);
 await db.exec(fs.readFileSync(path.join(__dirname,'..','supabase-admin-merge-students.sql'),'utf8'));
+const rollback=fs.readFileSync(path.join(__dirname,'..','supabase-rollback-admin-merge.sql'),'utf8');
+await db.exec(rollback);let check=await db.query("select to_regclass('public.jad_student_aliases') as table_name");assert.equal(check.rows[0].table_name,null);
+await db.exec(fs.readFileSync(path.join(__dirname,'..','supabase-admin-merge-students.sql'),'utf8'));
 const a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222',c='33333333-3333-4333-8333-333333333333',admin='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 await db.exec(`insert into public.students(id,device_info) values ('${a}','{"device":"A"}'),('${b}','{"device":"B"}'),('${c}','{"device":"C"}');insert into public.activity_events values ('aaaaaaaa-0000-4000-8000-000000000001','${b}'); insert into public.admin_users values ('${admin}');`);
 await db.exec('set role authenticated');
@@ -22,4 +25,6 @@ try{await db.exec(`delete from public.students where id='${c}'`);throw Error('al
 await db.exec(`create table public.extra_student_data (student_id uuid references public.students(id) on delete cascade); insert into public.students(id) values ('44444444-4444-4444-8444-444444444444');`);
 try{await db.exec(`select public.jad_merge_students('${c}','44444444-4444-4444-8444-444444444444')`);throw Error('unsupported foreign key allowed')}catch(e){assert.match(e.message,/unsupported_student_reference/)}
 q=await db.query('select count(*)::int as n from public.students');assert.equal(q.rows[0].n,2);
+try{await db.exec(rollback);throw Error('rollback with aliases allowed')}catch(e){assert.match(e.message,/merge_rollback_blocked_existing_aliases/);await db.exec('rollback')}
+q=await db.query("select count(*)::int as n from public.jad_student_aliases");assert.equal(q.rows[0].n,2);
 console.log('PASS isolated database: authorization, transfer, stale registration, stale events, chained merge, device preservation, deletion restriction');await db.close();})().catch(e=>{console.error(e.stack);process.exitCode=1});
