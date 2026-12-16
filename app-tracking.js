@@ -131,8 +131,11 @@ byId('jad-login-form').addEventListener('submit', async e => {
   const errorBox = byId('jad-form-error');
   clearTimeout(window.jadFormErrorTimer);
   const values = Object.values(data).map(value => String(value || '').trim());
-  if (values.some(value => !value)) {
-    errorBox.textContent = 'لطفاً همهٔ جاهای خالی را با اطلاعات درست پر کن.';
+  const invalidName = String(data.full_name || '').trim().length < 2;
+  if (values.some(value => !value) || invalidName) {
+    errorBox.textContent = invalidName && values.every(Boolean)
+      ? 'نام و نام خانوادگی باید دست‌کم دو حرف داشته باشد.'
+      : 'لطفاً همهٔ جاهای خالی را با اطلاعات درست پر کن.';
     errorBox.hidden = false;
     errorBox.style.animation = 'none'; void errorBox.offsetHeight; errorBox.style.animation = '';
     window.jadFormErrorTimer = setTimeout(() => { errorBox.hidden = true; }, 2000);
