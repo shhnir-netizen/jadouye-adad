@@ -1,7 +1,7 @@
 {
   "exchange_id": "lbank",
-  "symbol": "BTC/USDT:USDT",
-  "market_type": "swap",
+  "symbol": "BTC/USDT",
+  "market_type": "spot",
   "virtual_balance_usdt": 1000,
   "risk_pct": 1.0,
   "leverage": 1,

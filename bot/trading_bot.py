@@ -412,7 +412,16 @@ def run_live(cfg: dict, once: bool = False):
              + ("کاغذی (paper)" if broker.paper else "⚡ زنده (live)"))
 
     engine = PaperBroker(enable_short=enable_short, enable_long=enable_long)
-    rsi2, ema50, atr = h1_indicators_from_h1(broker.fetch_h1_frame(limit=500))
+    try:
+        rsi2, ema50, atr = h1_indicators_from_h1(broker.fetch_h1_frame(limit=500))
+    except Exception as e:
+        raise SystemExit(
+            f"\nخطا در دریافت دیتا از صرافی: {e}\n"
+            "احتمالاً نماد (symbol) در config.json با این صرافی سازگار نیست.\n"
+            "برای تست کاغذی، در config.json این دو خط را تنظیم کنید:\n"
+            '  "symbol": "BTC/USDT",\n'
+            '  "market_type": "spot",\n'
+            "(دیتای اسپات برای محاسبه‌ی سیگنال‌ها کافی است)\n")
     log.info(f"اندیکاتورها (آخرین ساعت کامل): RSI2={rsi2:.1f} | EMA50={ema50:.2f} | ATR={atr:.2f}")
     last_refresh = time.time()
     bar_idx = 0
