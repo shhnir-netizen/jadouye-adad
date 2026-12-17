@@ -3,7 +3,7 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const html = fs.readFileSync('source/admin.html', 'utf8');
 const start = html.indexOf("$('merge-confirm').onclick=");
-const end = html.indexOf("\n$('export-xlsx').onclick=", start);
+const end = html.indexOf("\n// Delete only", start);
 assert.ok(start >= 0 && end > start);
 const elements = { 'merge-confirm': {}, 'merge-primary': { value: 'keep' }, 'merge-panel': {}, status: {} };
 let confirmation, accepted = false, calls = [];
