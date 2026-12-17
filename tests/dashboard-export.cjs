@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const html = fs.readFileSync('admin.html', 'utf8');
+const html = fs.readFileSync('source/admin.html', 'utf8');
 function section(from, to) {
   const start = html.indexOf(from), end = html.indexOf(to, start);
   assert.ok(start >= 0 && end > start, `Missing section: ${from}`);

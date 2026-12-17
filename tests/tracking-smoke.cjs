@@ -29,7 +29,7 @@ async function run(profileSucceeds) {
     },
   };
   context.globalThis = context;
-  vm.runInNewContext(fs.readFileSync('app-tracking.js', 'utf8'), context);
+  vm.runInNewContext(fs.readFileSync('source/app-tracking.js', 'utf8'), context);
   await new Promise(resolve => setTimeout(resolve, 10));
   assert.equal(requests[0].action, 'profile', 'stale local marker must not skip profile registration');
   if (profileSucceeds) {

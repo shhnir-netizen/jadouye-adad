@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
-const html = fs.readFileSync('admin.html', 'utf8');
+const html = fs.readFileSync('source/admin.html', 'utf8');
 const start = html.indexOf('function makeDerived()');
 const end = html.indexOf('\nfunction render()', start);
 assert.ok(start >= 0 && end > start);
