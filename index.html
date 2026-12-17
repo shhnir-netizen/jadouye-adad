@@ -60,21 +60,25 @@
         /* Header */
         .header {
             text-align: center;
-            padding: 30px 0;
+            padding: 20px 16px;
             position: relative;
+            z-index: 3;
+            margin: 0 auto 24px;
+            max-width: 600px;
+            border: 1px solid rgba(132, 164, 255, 0.5);
+            border-radius: 24px;
+            background: #171138;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
         }
 
         .header h1 {
             font-family: 'Lalezar', 'Vazirmatn', sans-serif;
             font-size: 3.2em;
-            background: linear-gradient(45deg, #ff6b6b, #feca57, #48dbfb, #ff9ff3, #54a0ff);
-            background-size: 300% 300%;
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-            margin-bottom: 10px;
-            animation: rainbowMove 4s ease infinite, floatTitle 3s ease-in-out infinite;
-            letter-spacing: 2px;
+            color: #ffcd57;
+            line-height: 1.4;
+            margin-bottom: 6px;
+            text-shadow: 0 2px 12px rgba(255, 182, 50, 0.3);
+            letter-spacing: 0;
         }
 
         @keyframes rainbowMove {
@@ -90,9 +94,10 @@
 
         .header p {
             font-family: 'Vazirmatn', sans-serif;
-            color: #c8a8ff;
+            color: #eee3ff;
             font-size: 1.1em;
-            font-weight: 400;
+            line-height: 1.8;
+            font-weight: 700;
         }
 
         /* Navigation - Step indicator */
@@ -933,16 +938,42 @@
 
         /* Responsive */
         @media (max-width: 600px) {
-            .header h1 { font-size: 2.2em; }
+            .header { margin-top: 64px; padding: 14px 10px; }
+            .header h1 { font-size: clamp(1.55em, 7vw, 2.2em); }
+            .header p { font-size: 0.9em; }
             .question { font-size: 2.2em; }
             .answer-input { width: 160px; font-size: 1.6em; }
             .choices-grid { grid-template-columns: repeat(2, 1fr); }
             .results-details { grid-template-columns: 1fr; }
             .levels { grid-template-columns: repeat(2, 1fr); }
             .modes { grid-template-columns: 1fr; }
-            .home-menu { grid-template-columns: 1fr; gap: 15px; }
-            .home-btn { padding: 25px 15px; }
-            .home-btn .emoji { font-size: 2.5em; }
+            .home-menu { grid-template-columns: 1fr; gap: 12px; }
+            .home-btn {
+                display: grid;
+                grid-template-columns: 42px 1fr 62px;
+                grid-template-rows: auto auto;
+                align-items: center;
+                column-gap: 8px;
+                min-height: 100px;
+                padding: 12px 14px;
+                border-radius: 22px;
+                background: rgba(38, 28, 78, 0.94);
+            }
+            .home-btn::before {
+                content: '‹';
+                grid-column: 1;
+                grid-row: 1 / 3;
+                justify-self: center;
+                color: #fff;
+                background: #7044c5;
+                border-radius: 50%;
+                width: 32px;
+                height: 32px;
+                font: 700 28px/28px sans-serif;
+            }
+            .home-btn .emoji { grid-column: 3; grid-row: 1 / 3; font-size: 2.5em; margin: 0; }
+            .home-btn h3 { grid-column: 2; grid-row: 1; align-self: end; margin: 0; }
+            .home-btn p { grid-column: 2; grid-row: 2; align-self: start; color: #d9d2e9; }
             .choice-cards { grid-template-columns: 1fr; gap: 15px; }
             .choice-card { padding: 30px 20px; }
             .step-title h2 { font-size: 1.5em; }
