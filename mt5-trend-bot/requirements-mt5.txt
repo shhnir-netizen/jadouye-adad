@@ -1,0 +1,4 @@
+# Only needed on Windows for live/demo MetaTrader 5 API connectivity.
+# Core indicators, strategy, risk, paper broker, SQLite store, and backtester
+# use Python 3.11+ standard library only.
+MetaTrader5>=5.0.45
