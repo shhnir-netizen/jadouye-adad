@@ -21,7 +21,7 @@ const context = {
 context.globalThis = context;
 const wait = () => new Promise(resolve => setTimeout(resolve, 15));
 (async () => {
-  vm.runInNewContext(fs.readFileSync('app-tracking.js', 'utf8'), context);
+  vm.runInNewContext(fs.readFileSync('source/app-tracking.js', 'utf8'), context);
   await wait();
   const queueKey = 'jad_event_queue_v1_' + profile.id;
   const queued = JSON.parse(storage.get(queueKey));
