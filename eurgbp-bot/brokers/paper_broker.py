@@ -96,11 +96,15 @@ class PaperBroker(BrokerAdapter):
         """Advance simulated market view (used by backtester and dry-run demos)."""
         self._m15_history = list(m15_closed)
         self._h4_history = list(h4_closed)
-        if m15_closed:
-            self._last_mid = mid_price if mid_price is not None else m15_closed[-1].close
-            self._now_utc = now_utc or m15_closed[-1].timestamp
-        elif now_utc is not None:
+        if mid_price is not None:
+            self._last_mid = mid_price
+        elif m15_closed:
+            self._last_mid = m15_closed[-1].close
+
+        if now_utc is not None:
             self._now_utc = now_utc
+        elif m15_closed:
+            self._now_utc = m15_closed[-1].timestamp
 
     def process_bar_exits(self, bar: Candle) -> List[ClosedDeal]:
         """Check intra-bar SL/TP fills conservatively (SL checked first on dual-touch)."""

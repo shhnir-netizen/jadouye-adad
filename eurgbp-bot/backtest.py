@@ -405,9 +405,9 @@ def run_backtest(
             pending_entry = (sig.side, lots, sig.sl_pips, sig.tp_pips, sig.max_bars_held)
 
     # Close any open position at end of sample for clean mark-to-market accounting
-    if m15_candles:
-        last = m15_candles[-1]
-        broker.feed_market_state([], h4_closed, now_utc=last.timestamp + timedelta(minutes=15), mid_price=last.close)
+    if sim_bars:
+        last = sim_bars[-1]
+        broker.feed_market_state([], h4_closed, now_utc=last.timestamp + bar_duration, mid_price=last.close)
         for p in broker.get_open_positions(cfg.symbol, cfg.magic_number):
             res = broker.close_position(p, cfg.max_slippage_points, "end_of_test")
             if res.success:

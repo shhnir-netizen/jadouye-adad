@@ -171,6 +171,23 @@ class TestEngineAndBacktest(unittest.TestCase):
             self.assertEqual(rep_r2.strategy_mode, "h1_rsi2")
             self.assertGreater(rep_r2.bars_tested, 200)
 
+    def test_paper_broker_feed_mid_price_and_backtest_fill_accuracy(self) -> None:
+        # Regression test: feed_market_state([], ...) MUST honor mid_price so backtest
+        # entries/time-stops never freeze at PaperBroker's 0.86000 default.
+        broker = PaperBroker(fixed_spread_pips=0.3, slippage_pips=0.1)
+        dt = datetime(2025, 3, 3, 10, 0, tzinfo=timezone.utc)
+        broker.feed_market_state([], [], now_utc=dt, mid_price=0.83123)
+        q = broker.get_quote("EURGBP")
+        self.assertAlmostEqual(q.mid, 0.83123, places=6)
+
+        candles = generate_synthetic_eurgbp_m15(days=120, seed=42, start_price=0.83000)
+        cfg = load_config(overrides={"STRATEGY_MODE": "h1_mr", "RISK_PROFILE": "conservative"}, base_dir=self.base)
+        rep = run_backtest(cfg, candles, label="FILL_CHECK")
+        self.assertGreater(rep.total_trades, 0)
+        for tr in rep.trades:
+            self.assertLess(float(tr["open_price"]), 0.85500, msg=f"Stale fill detected: {tr}")
+            self.assertLess(float(tr["close_price"]), 0.85500, msg=f"Stale close detected: {tr}")
+
 
 if __name__ == "__main__":
     unittest.main()
