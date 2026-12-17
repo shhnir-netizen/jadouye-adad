@@ -3,6 +3,14 @@ const key = window.JADOOYE_SUPABASE_ANON_KEY || '';
 const configured = /^https:\/\/[\w-]+\.supabase\.co$/.test(url) && !!key && !key.includes('YOUR_');
 const endpoint = configured ? `${url}/functions/v1/jad-api` : '';
 const PROFILE_KEY = 'jadouye_profile_v1';
+// Admin preview is one-shot and cannot modify the saved profile or send events.
+const registrationPreview = (() => {
+  try {
+    const enabled = sessionStorage.getItem('jad_admin_form_preview_v1') === '1';
+    sessionStorage.removeItem('jad_admin_form_preview_v1');
+    return enabled;
+  } catch { return false; }
+})();
 const profile = (() => { try { return JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null'); } catch { return null; } })();
 const sessionId = crypto.randomUUID();
 let currentGame = null;
@@ -65,7 +73,7 @@ async function ensureProfile() {
 }
 
 async function flushQueue(keepalive = false) {
-  if (flushing || !configured || !profile?.id) return;
+  if (registrationPreview || flushing || !configured || !profile?.id) return;
   flushing = true;
   try {
     if (!await ensureProfile()) return;
@@ -82,7 +90,7 @@ async function flushQueue(keepalive = false) {
 }
 
 async function sendEvent(eventType, details = {}, game = currentGame, keepalive = false) {
-  if (!configured || !profile?.id) return;
+  if (registrationPreview || !configured || !profile?.id) return;
   const event = {
     client_event_id: crypto.randomUUID(),
     student_id: profile.id,
@@ -115,6 +123,7 @@ function deviceInfo() {
 async function startSession() {
   if (!configured) status.textContent = 'برای ذخیرهٔ آنلاین، باید تنظیمات Supabase و تابع امن سرور تکمیل شود.';
   else status.textContent = 'با ادامه، مشخصات و رویدادهای بازی برای داشبورد مدیر ذخیره می‌شوند.';
+  if (registrationPreview) { byId('jad-test-notice').hidden = false; modal.hidden = false; return; }
   if (!profile) { modal.hidden = false; return; }
   modal.hidden = true;
   idBox.textContent = `کاربر: ${profile.full_name} · ${profile.class_name}`;
@@ -143,20 +152,14 @@ byId('jad-login-form').addEventListener('submit', async e => {
     return;
   }
   errorBox.hidden = true;
+  if (registrationPreview) { modal.hidden = true; return; }
   const p = { id: crypto.randomUUID(), full_name: data.full_name.trim(), school: data.school.trim(), class_name: data.class_name.trim(), teacher: data.teacher.trim() };
   localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
   location.reload();
 });
 
-byId('jad-change-user').addEventListener('click', async () => {
-  if (!confirm('برای این دستگاه کاربر جدید ثبت شود؟ اطلاعات ورود فعلی پاک می‌شود.')) return;
-  await endSession('change_user');
-  localStorage.removeItem(PROFILE_KEY);
-  location.reload();
-});
-
 async function endSession(reason = 'page_exit') {
-  if (closed || !profile || !configured) return;
+  if (registrationPreview || closed || !profile || !configured) return;
   closed = true;
   clearInterval(heartbeatTimer);
   await sendEvent('session_end', { reason, game_open: !!currentGame }, currentGame, true);
