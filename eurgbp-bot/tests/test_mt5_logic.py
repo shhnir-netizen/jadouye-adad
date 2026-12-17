@@ -194,6 +194,25 @@ class TestMT5Logic(unittest.TestCase):
         # 16.08 - 0.35 - 0.35 - 0.10 = 15.28
         self.assertAlmostEqual(deal.profit_net, 15.28, places=2)
 
+    def test_already_visible_symbol_skips_failing_symbol_select(self) -> None:
+        class _OomSelectMT5(_FakeMT5):
+            def symbol_info(self, symbol: str):
+                info = super().symbol_info(symbol)
+                info.visible = True
+                return info
+
+            def symbol_select(self, symbol: str, enable: bool) -> bool:
+                raise AssertionError("symbol_select must not be called when symbol is already visible")
+
+            def last_error(self):
+                return (-3, "Terminal: Out of memory")
+
+        cfg = load_config(overrides={"EXECUTION_MODE": "mt5_demo"}, base_dir=self.base)
+        b = MT5Broker(cfg, mt5_module=_OomSelectMT5(trade_mode=0))
+        b.connect()
+        spec = b.get_symbol_spec("EURGBP")
+        self.assertEqual(spec.symbol, "EURGBP")
+
 
 if __name__ == "__main__":
     unittest.main()

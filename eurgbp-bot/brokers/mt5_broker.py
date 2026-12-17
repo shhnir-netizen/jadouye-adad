@@ -145,6 +145,27 @@ class MT5Broker(BrokerAdapter):
             self._mt5 = mt5
         return self._mt5
 
+    def _ensure_symbol_visible(self, symbol: str) -> None:
+        """Avoid redundant symbol_select() IPC calls when symbol is already visible."""
+        mt5 = self._load_mt5()
+        info = mt5.symbol_info(symbol)
+        if info is not None and bool(getattr(info, "visible", False)):
+            return
+        if not mt5.symbol_select(symbol, True):
+            err = mt5.last_error()
+            # Re-check visibility in case select reported a transient buffer/memory error
+            info_after = mt5.symbol_info(symbol)
+            if info_after is not None and bool(getattr(info_after, "visible", False)):
+                LOGGER.warning(
+                    "symbol_select(%s, True) returned False (%s), but symbol is already visible.",
+                    symbol,
+                    err,
+                )
+                return
+            raise RuntimeError(
+                f"Failed to select symbol '{symbol}' in Market Watch: {err}"
+            )
+
     def connect(self) -> None:
         mt5 = self._load_mt5()
         init_kwargs: dict[str, Any] = {}
@@ -174,8 +195,7 @@ class MT5Broker(BrokerAdapter):
             mt5.shutdown()
             raise RuntimeError("SAFETY BLOCK: LIVE_TRADING_ACK missing for live MT5 mode.")
 
-        if not mt5.symbol_select(self.cfg.symbol, True):
-            raise RuntimeError(f"Failed to select symbol '{self.cfg.symbol}' in Market Watch.")
+        self._ensure_symbol_visible(self.cfg.symbol)
 
         if not getattr(term, "trade_allowed", False):
             LOGGER.warning("MT5 Algo Trading button is currently OFF; orders will be blocked by terminal.")
@@ -263,8 +283,7 @@ class MT5Broker(BrokerAdapter):
 
     def get_symbol_spec(self, symbol: str) -> SymbolSpec:
         mt5 = self._load_mt5()
-        if not mt5.symbol_select(symbol, True):
-            raise RuntimeError(f"symbol_select({symbol}) failed: {mt5.last_error()}")
+        self._ensure_symbol_visible(symbol)
         info = mt5.symbol_info(symbol)
         if info is None:
             raise RuntimeError(f"symbol_info({symbol}) returned None: {mt5.last_error()}")
