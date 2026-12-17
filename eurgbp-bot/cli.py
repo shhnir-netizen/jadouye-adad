@@ -176,7 +176,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     common.add_argument("--exec-mode", choices=["paper", "mt5_demo", "live"], default=argparse.SUPPRESS)
     common.add_argument(
         "--strategy",
-        choices=["mode_a", "mode_b", "calibrated", "calibrated_wide"],
+        choices=["mode_a", "mode_b", "calibrated", "calibrated_wide", "h1_mr", "h1_rsi2"],
         default=argparse.SUPPRESS,
     )
     common.add_argument("--risk", choices=["conservative", "standard", "moderate"], default=argparse.SUPPRESS)

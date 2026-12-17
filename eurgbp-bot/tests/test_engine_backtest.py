@@ -161,6 +161,16 @@ class TestEngineAndBacktest(unittest.TestCase):
             self.assertGreater(report.bars_tested, 1000)
             self.assertIn("Backtest Report", report.format_text())
 
+            # Verify H1 strategy backtests work causally from M15 CSV with OOS split
+            cfg_h1 = load_config(overrides={"STRATEGY_MODE": "h1_mr", "RISK_PROFILE": "conservative"}, base_dir=self.base)
+            rep_h1 = run_backtest(cfg_h1, loaded, label="H1_UNIT")
+            self.assertEqual(rep_h1.strategy_mode, "h1_mr")
+            self.assertGreater(rep_h1.bars_tested, 500)
+            cfg_r2 = load_config(overrides={"STRATEGY_MODE": "h1_rsi2", "RISK_PROFILE": "conservative"}, base_dir=self.base)
+            rep_r2 = run_backtest(cfg_r2, loaded, label="H1_R2_UNIT", start_bar_index=len(loaded) // 2)
+            self.assertEqual(rep_r2.strategy_mode, "h1_rsi2")
+            self.assertGreater(rep_r2.bars_tested, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

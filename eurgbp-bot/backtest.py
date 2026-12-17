@@ -17,7 +17,7 @@ from models import Candle, Side
 from news_filter import NewsFilter
 from risk import add_trading_days, check_account_risk_gates, compute_lot_size
 from state_store import StateStore
-from strategy import MIN_H4_BARS, MIN_M15_BARS, evaluate_signal
+from strategy import MIN_H1_BARS, MIN_H4_BARS, MIN_M15_BARS, evaluate_h1_signal, evaluate_signal
 
 
 @dataclass
@@ -59,6 +59,28 @@ class BacktestReport:
 def _h4_bucket_start(ts: datetime) -> datetime:
     t = ts.astimezone(timezone.utc)
     return datetime(t.year, t.month, t.day, (t.hour // 4) * 4, tzinfo=timezone.utc)
+
+
+def resample_h1_from_m15(m15_candles: Sequence[Candle]) -> List[Candle]:
+    """Resample M15 candles into closed H1 bars sorted oldest -> newest."""
+    out: List[Candle] = []
+    cur: Optional[datetime] = None
+    o = h = l = c = v = 0.0
+    for bar in m15_candles:
+        t = bar.timestamp.astimezone(timezone.utc)
+        bk = datetime(t.year, t.month, t.day, t.hour, tzinfo=timezone.utc)
+        if cur is None or bk != cur:
+            if cur is not None:
+                out.append(Candle(cur, o, h, l, c, v))
+            cur, o, h, l, c, v = bk, bar.open, bar.high, bar.low, bar.close, bar.volume
+        else:
+            h = max(h, bar.high)
+            l = min(l, bar.low)
+            c = bar.close
+            v += bar.volume
+    if cur is not None:
+        out.append(Candle(cur, o, h, l, c, v))
+    return out
 
 
 def load_candles_csv(csv_path: Path) -> List[Candle]:
@@ -249,9 +271,19 @@ def run_backtest(
             if dd > max_dd_pct:
                 max_dd_pct = dd
 
-    for idx, bar in enumerate(m15_candles):
+    is_h1 = cfg.strategy_preset.timeframe == "H1"
+    start_ts = m15_candles[start_bar_index].timestamp if (m15_candles and 0 <= start_bar_index < len(m15_candles)) else None
+    sim_bars: Sequence[Candle] = resample_h1_from_m15(m15_candles) if is_h1 else m15_candles
+    bar_duration = timedelta(hours=1) if is_h1 else timedelta(minutes=15)
+    sim_start_idx = (
+        next((i for i, b in enumerate(sim_bars) if start_ts is not None and b.timestamp >= start_ts), len(sim_bars))
+        if is_h1
+        else start_bar_index
+    )
+
+    for idx, bar in enumerate(sim_bars):
         # 1. Execute any pending signal from previous CLOSED bar at THIS bar's open
-        if pending_entry is not None and idx >= start_bar_index:
+        if pending_entry is not None and idx >= sim_start_idx:
             side, lots, sl_pips, tp_pips, max_bars_for_open = pending_entry
             pending_entry = None
             broker.feed_market_state([], h4_closed, now_utc=bar.timestamp, mid_price=bar.open)
@@ -273,32 +305,33 @@ def run_backtest(
             _record_deal(d)
 
         # 3. Roll H4 strictly from closed M15 bars (no future leakage!)
-        bucket = _h4_bucket_start(bar.timestamp)
-        if cur_h4_bucket is None:
-            cur_h4_bucket = bucket
-            cur_h4_open, cur_h4_high, cur_h4_low, cur_h4_close, cur_h4_vol = (
-                bar.open, bar.high, bar.low, bar.close, bar.volume
-            )
-        elif bucket != cur_h4_bucket:
-            h4_closed.append(
-                Candle(cur_h4_bucket, cur_h4_open, cur_h4_high, cur_h4_low, cur_h4_close, cur_h4_vol)
-            )
-            cur_h4_bucket = bucket
-            cur_h4_open, cur_h4_high, cur_h4_low, cur_h4_close, cur_h4_vol = (
-                bar.open, bar.high, bar.low, bar.close, bar.volume
-            )
-        else:
-            cur_h4_high = max(cur_h4_high, bar.high)
-            cur_h4_low = min(cur_h4_low, bar.low)
-            cur_h4_close = bar.close
-            cur_h4_vol += bar.volume
+        if not is_h1:
+            bucket = _h4_bucket_start(bar.timestamp)
+            if cur_h4_bucket is None:
+                cur_h4_bucket = bucket
+                cur_h4_open, cur_h4_high, cur_h4_low, cur_h4_close, cur_h4_vol = (
+                    bar.open, bar.high, bar.low, bar.close, bar.volume
+                )
+            elif bucket != cur_h4_bucket:
+                h4_closed.append(
+                    Candle(cur_h4_bucket, cur_h4_open, cur_h4_high, cur_h4_low, cur_h4_close, cur_h4_vol)
+                )
+                cur_h4_bucket = bucket
+                cur_h4_open, cur_h4_high, cur_h4_low, cur_h4_close, cur_h4_vol = (
+                    bar.open, bar.high, bar.low, bar.close, bar.volume
+                )
+            else:
+                cur_h4_high = max(cur_h4_high, bar.high)
+                cur_h4_low = min(cur_h4_low, bar.low)
+                cur_h4_close = bar.close
+                cur_h4_vol += bar.volume
 
         # 4. Time-Stop check at bar close
         open_pos = broker.get_open_positions(cfg.symbol, cfg.magic_number)
         if open_pos:
             bars_held += 1
             if bars_held >= max_bars_for_open:
-                broker.feed_market_state([], h4_closed, now_utc=bar.timestamp + timedelta(minutes=15), mid_price=bar.close)
+                broker.feed_market_state([], h4_closed, now_utc=bar.timestamp + bar_duration, mid_price=bar.close)
                 for p in open_pos:
                     res = broker.close_position(p, cfg.max_slippage_points, "time_stop")
                     if res.success:
@@ -307,11 +340,15 @@ def run_backtest(
                             _record_deal(deal)
             continue
 
-        # 5. Evaluate strategy strictly after warmup & start_bar_index
-        if idx < max(start_bar_index, MIN_M15_BARS) or len(h4_closed) < MIN_H4_BARS:
-            continue
+        # 5. Evaluate strategy strictly after warmup & sim_start_idx
+        if is_h1:
+            if idx < max(sim_start_idx, MIN_H1_BARS):
+                continue
+        else:
+            if idx < max(sim_start_idx, MIN_M15_BARS) or len(h4_closed) < MIN_H4_BARS:
+                continue
 
-        decision_time = bar.timestamp + timedelta(minutes=15)
+        decision_time = bar.timestamp + bar_duration
         dk = decision_time.date().isoformat()
         wk = (decision_time.date() - timedelta(days=decision_time.weekday())).isoformat()
         daily_start = day_anchor_eq.setdefault(dk, broker.equity)
@@ -331,17 +368,28 @@ def run_backtest(
         if not risk_ok:
             continue
 
-        m15_window = m15_candles[max(0, idx - 249) : idx + 1]
-        h4_window = h4_closed[-200:]
-        sig = evaluate_signal(
-            cfg=cfg,
-            m15_closed=m15_window,
-            h4_closed=h4_window,
-            pip_size=spec.pip_size,
-            spread_pips=cfg.paper_fixed_spread_pips,
-            news_filter=nf,
-            now_utc=decision_time,
-        )
+        if is_h1:
+            h1_window = sim_bars[max(0, idx - 199) : idx + 1]
+            sig = evaluate_h1_signal(
+                cfg=cfg,
+                h1_closed=h1_window,
+                pip_size=spec.pip_size,
+                spread_pips=cfg.paper_fixed_spread_pips,
+                news_filter=nf,
+                now_utc=decision_time,
+            )
+        else:
+            m15_window = sim_bars[max(0, idx - 249) : idx + 1]
+            h4_window = h4_closed[-200:]
+            sig = evaluate_signal(
+                cfg=cfg,
+                m15_closed=m15_window,
+                h4_closed=h4_window,
+                pip_size=spec.pip_size,
+                spread_pips=cfg.paper_fixed_spread_pips,
+                news_filter=nf,
+                now_utc=decision_time,
+            )
         if not sig.allowed or sig.side is None:
             continue
 
@@ -379,7 +427,7 @@ def run_backtest(
         label=label,
         strategy_mode=cfg.strategy_mode.value,
         risk_profile=cfg.risk_profile.name.value,
-        bars_tested=max(0, len(m15_candles) - start_bar_index),
+        bars_tested=max(0, len(sim_bars) - sim_start_idx),
         initial_equity=cfg.paper_initial_equity,
         final_equity=round(broker.equity, 2),
         net_pnl=round(net_pnl, 2),

@@ -19,7 +19,7 @@ from news_filter import NewsFilter
 from notifier import TelegramNotifier
 from risk import add_trading_days, check_account_risk_gates, compute_lot_size
 from state_store import StateStore
-from strategy import evaluate_signal
+from strategy import evaluate_h1_signal, evaluate_signal
 
 LOGGER = logging.getLogger("eurgbp_bot")
 
@@ -135,12 +135,13 @@ class TradingEngine:
                 # Anchor last_counted_bar to the bar BEFORE the bar in which the trade opened,
                 # so the candle that closes after entry counts as bar #1 of Time-Stop.
                 open_utc = p.open_time.astimezone(timezone.utc)
+                tf_minutes = 60 if self.cfg.strategy_preset.timeframe == "H1" else 15
                 open_bar_floor = datetime(
                     open_utc.year,
                     open_utc.month,
                     open_utc.day,
                     open_utc.hour,
-                    (open_utc.minute // 15) * 15,
+                    (open_utc.minute // tf_minutes) * tf_minutes,
                     tzinfo=timezone.utc,
                 )
                 self.store.register_active_position(
@@ -152,7 +153,7 @@ class TradingEngine:
                     sl=p.sl,
                     tp=p.tp,
                     open_time_utc=p.open_time,
-                    open_bar_utc=open_bar_floor - timedelta(minutes=15),
+                    open_bar_utc=open_bar_floor - timedelta(minutes=tf_minutes),
                     max_bars_held=self.cfg.strategy_preset.max_bars_held,
                 )
                 self.notifier.send(
@@ -221,33 +222,41 @@ class TradingEngine:
         # Reconcile broker & SQLite
         self.reconcile_positions(now)
 
-        # Fetch strictly closed candles
-        m15_closed = self.broker.get_closed_candles(self.cfg.symbol, "M15", 250)
-        h4_closed = self.broker.get_closed_candles(self.cfg.symbol, "H4", 200)
-        if not m15_closed or not h4_closed:
-            return "no_candles"
+        # Fetch strictly closed candles matching the active strategy timeframe
+        tf = self.cfg.strategy_preset.timeframe
+        if tf == "H1":
+            primary_closed = self.broker.get_closed_candles(self.cfg.symbol, "H1", 200)
+            h4_closed = []
+            if not primary_closed:
+                return "no_candles"
+        else:
+            primary_closed = self.broker.get_closed_candles(self.cfg.symbol, "M15", 250)
+            h4_closed = self.broker.get_closed_candles(self.cfg.symbol, "H4", 200)
+            if not primary_closed or not h4_closed:
+                return "no_candles"
 
-        latest_m15_bar = m15_closed[-1].timestamp
-        last_evaluated = self.store.get_last_evaluated_bar()
-        if last_evaluated is not None and latest_m15_bar <= last_evaluated:
+        latest_bar = primary_closed[-1].timestamp
+        last_evaluated = self.store.get_last_evaluated_bar(tf)
+        if last_evaluated is not None and latest_bar <= last_evaluated:
             return "waiting_next_bar"
 
         # Mark bar evaluated early after managing time-stops so we never double-process a bar
-        self.store.set_last_evaluated_bar(latest_m15_bar)
+        self.store.set_last_evaluated_bar(latest_bar, tf)
 
         # Manage open positions (Time-Stop) before evaluating any new entry
         open_positions = self.broker.get_open_positions(self.cfg.symbol, self.cfg.magic_number)
         if open_positions:
             for pos in open_positions:
-                bars_held = self.store.increment_bars_held(pos.ticket, latest_m15_bar)
+                bars_held = self.store.increment_bars_held(pos.ticket, latest_bar)
                 meta = self.store.get_active_position(pos.ticket)
                 max_bars = int(meta["max_bars_held"]) if meta else self.cfg.strategy_preset.max_bars_held
                 if bars_held >= max_bars:
                     LOGGER.info(
-                        "Time-Stop hit for ticket=%d (%d/%d M15 bars). Closing at market.",
+                        "Time-Stop hit for ticket=%d (%d/%d %s bars). Closing at market.",
                         pos.ticket,
                         bars_held,
                         max_bars,
+                        tf,
                     )
                     res = self.broker.close_position(pos, self.cfg.max_slippage_points, "time_stop")
                     if res.success:
@@ -260,7 +269,7 @@ class TradingEngine:
 
         # Manual kill-switch file blocks NEW entries while continuing management above
         if self.cfg.kill_switch_file.exists():
-            self.store.log_event("paused_kill_switch_file", {"bar": latest_m15_bar.isoformat()}, now)
+            self.store.log_event("paused_kill_switch_file", {"bar": latest_bar.isoformat(), "tf": tf}, now)
             return "paused_kill_switch"
 
         # Account & risk gates
@@ -289,8 +298,8 @@ class TradingEngine:
             now_utc=now,
         )
         if not risk_ok:
-            self.store.log_event("risk_gate_blocked", {"reason": risk_reason, "bar": latest_m15_bar.isoformat()}, now)
-            LOGGER.info("Risk gate blocked bar %s: %s", latest_m15_bar.isoformat(), risk_reason)
+            self.store.log_event("risk_gate_blocked", {"reason": risk_reason, "bar": latest_bar.isoformat(), "tf": tf}, now)
+            LOGGER.info("Risk gate blocked bar %s: %s", latest_bar.isoformat(), risk_reason)
             return f"blocked:{risk_reason}"
 
         # Evaluate quantitative formula on closed bar
@@ -298,15 +307,25 @@ class TradingEngine:
         quote = self.broker.get_quote(self.cfg.symbol)
         spread_pips = quote.spread_pips(spec.pip_size)
 
-        sig = evaluate_signal(
-            cfg=self.cfg,
-            m15_closed=m15_closed,
-            h4_closed=h4_closed,
-            pip_size=spec.pip_size,
-            spread_pips=spread_pips,
-            news_filter=self.news_filter,
-            now_utc=now,
-        )
+        if tf == "H1":
+            sig = evaluate_h1_signal(
+                cfg=self.cfg,
+                h1_closed=primary_closed,
+                pip_size=spec.pip_size,
+                spread_pips=spread_pips,
+                news_filter=self.news_filter,
+                now_utc=now,
+            )
+        else:
+            sig = evaluate_signal(
+                cfg=self.cfg,
+                m15_closed=primary_closed,
+                h4_closed=h4_closed,
+                pip_size=spec.pip_size,
+                spread_pips=spread_pips,
+                news_filter=self.news_filter,
+                now_utc=now,
+            )
         self.store.log_signal(sig)
         _append_jsonl(
             self.cfg.log_dir,
@@ -387,7 +406,7 @@ class TradingEngine:
             sl=order.sl_attached or sl_price,
             tp=order.tp_attached or tp_price,
             open_time_utc=now,
-            open_bar_utc=latest_m15_bar,
+            open_bar_utc=latest_bar,
             max_bars_held=sig.max_bars_held,
         )
         msg = (

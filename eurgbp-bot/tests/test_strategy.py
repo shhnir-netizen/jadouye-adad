@@ -10,7 +10,7 @@ from pathlib import Path
 from config import load_config
 from models import Candle, Side
 from news_filter import CalendarEvent, NewsFilter
-from strategy import evaluate_signal
+from strategy import evaluate_h1_signal, evaluate_signal
 
 
 def _build_flat_h4(count: int = 80, center: float = 0.86000, amp: float = 0.0030) -> list[Candle]:
@@ -199,6 +199,39 @@ class TestStrategy(unittest.TestCase):
         sig_no_rej = evaluate_signal(cfg_cal, no_wick, h4, pip_size=0.0001, spread_pips=0.3, now_utc=dt)
         self.assertFalse(sig_no_rej.allowed)
         self.assertIsNone(sig_no_rej.side)
+
+    def test_h1_mr_and_h1_rsi2_signals(self) -> None:
+        decision_dt = datetime(2025, 1, 15, 2, 0, tzinfo=timezone.utc)  # Wed 02:00 UTC (24/5 allowed on H1)
+        start = decision_dt - timedelta(hours=80)
+        h1_bars: list[Candle] = []
+        for i in range(75):
+            p = 0.8600 + 0.0004 * math.sin(i * 1.1)
+            o = h1_bars[-1].close if h1_bars else p
+            h1_bars.append(Candle(start + timedelta(hours=i), o, max(o, p) + 0.0003, min(o, p) - 0.0003, p))
+        for step_idx, target in enumerate([0.8594, 0.8588, 0.8582, 0.8573, 0.8570]):
+            ts = start + timedelta(hours=75 + step_idx)
+            o = h1_bars[-1].close
+            h1_bars.append(Candle(ts, o, o + 0.0001, target - 0.0001, target))
+
+        cfg_mr = load_config(overrides={"STRATEGY_MODE": "h1_mr"}, base_dir=self.base)
+        self.assertEqual(cfg_mr.strategy_preset.timeframe, "H1")
+        self.assertEqual(cfg_mr.risk_profile.max_trades_per_day, 4)
+        sig_mr = evaluate_h1_signal(cfg_mr, h1_bars, pip_size=0.0001, spread_pips=0.5, now_utc=decision_dt)
+        self.assertTrue(sig_mr.allowed, f"h1_mr failed: {sig_mr.kill_switch_reasons}, metrics={sig_mr.metrics}")
+        self.assertEqual(sig_mr.side, Side.BUY)
+        self.assertEqual(sig_mr.tp_pips, 25.0)
+        self.assertEqual(sig_mr.sl_pips, 25.0)
+
+        cfg_r2 = load_config(overrides={"STRATEGY_MODE": "h1_rsi2"}, base_dir=self.base)
+        sig_r2 = evaluate_h1_signal(cfg_r2, h1_bars, pip_size=0.0001, spread_pips=0.5, now_utc=decision_dt)
+        self.assertTrue(sig_r2.allowed, f"h1_rsi2 failed: {sig_r2.kill_switch_reasons}, metrics={sig_r2.metrics}")
+        self.assertEqual(sig_r2.side, Side.BUY)
+        self.assertEqual(sig_r2.tp_pips, 20.0)
+        self.assertEqual(sig_r2.sl_pips, 20.0)
+
+        # Weekend blocks H1 too
+        wknd = datetime(2025, 1, 18, 10, 0, tzinfo=timezone.utc)
+        self.assertFalse(evaluate_h1_signal(cfg_mr, h1_bars, 0.0001, 0.5, now_utc=wknd).allowed)
 
 
 if __name__ == "__main__":

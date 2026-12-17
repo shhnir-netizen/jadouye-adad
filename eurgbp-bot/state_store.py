@@ -109,11 +109,13 @@ class StateStore:
         )
         self.conn.commit()
 
-    def get_last_evaluated_bar(self) -> Optional[datetime]:
-        return _parse_iso(self.get_kv("last_evaluated_m15_bar"))
+    def get_last_evaluated_bar(self, timeframe: str = "M15") -> Optional[datetime]:
+        key = "last_evaluated_m15_bar" if timeframe == "M15" else f"last_evaluated_{timeframe.lower()}_bar"
+        return _parse_iso(self.get_kv(key))
 
-    def set_last_evaluated_bar(self, bar_time: datetime) -> None:
-        self.set_kv("last_evaluated_m15_bar", _iso(bar_time))
+    def set_last_evaluated_bar(self, bar_time: datetime, timeframe: str = "M15") -> None:
+        key = "last_evaluated_m15_bar" if timeframe == "M15" else f"last_evaluated_{timeframe.lower()}_bar"
+        self.set_kv(key, _iso(bar_time))
 
     def get_consecutive_losses(self) -> int:
         return int(self.get_kv("consecutive_losses", "0") or "0")
@@ -290,6 +292,7 @@ class StateStore:
             "consecutive_losses": self.get_consecutive_losses(),
             "cooldown_until_utc": self.get_kv("cooldown_until_utc"),
             "last_evaluated_m15_bar": self.get_kv("last_evaluated_m15_bar"),
+            "last_evaluated_h1_bar": self.get_kv("last_evaluated_h1_bar"),
             "open_positions": len(self.list_active_positions()),
         }
 

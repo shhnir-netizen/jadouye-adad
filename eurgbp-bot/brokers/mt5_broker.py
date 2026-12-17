@@ -323,6 +323,7 @@ class MT5Broker(BrokerAdapter):
         mt5 = self._load_mt5()
         tf_map = {
             "M15": getattr(mt5, "TIMEFRAME_M15", 15),
+            "H1": getattr(mt5, "TIMEFRAME_H1", 16385),
             "H4": getattr(mt5, "TIMEFRAME_H4", 16388),
         }
         if timeframe not in tf_map:

@@ -19,6 +19,30 @@ from models import (
 from risk import pip_value_usd_per_lot
 
 
+def _resample_h1(m15_bars: List[Candle]) -> List[Candle]:
+    """Derive closed H1 candles causally from M15 bars (dropping the latest open bucket if incomplete)."""
+    if not m15_bars:
+        return []
+    out: List[Candle] = []
+    cur = None
+    o = h = l = c = v = 0.0
+    for b in m15_bars:
+        bk = b.timestamp.replace(minute=0, second=0, microsecond=0)
+        if cur is None or bk != cur:
+            if cur is not None:
+                out.append(Candle(cur, o, h, l, c, v))
+            cur, o, h, l, c, v = bk, b.open, b.high, b.low, b.close, b.volume
+        else:
+            h = max(h, b.high)
+            l = min(l, b.low)
+            c = b.close
+            v += b.volume
+    # Include the final bucket only if it closed on the :45 bar
+    if cur is not None and m15_bars[-1].timestamp.minute == 45:
+        out.append(Candle(cur, o, h, l, c, v))
+    return out
+
+
 class PaperBroker(BrokerAdapter):
     """Simulates execution with realistic spread, commission, slippage, and SL/TP hits."""
 
@@ -178,7 +202,14 @@ class PaperBroker(BrokerAdapter):
         return Quote(timestamp=self._now_utc, bid=self._last_mid - half, ask=self._last_mid + half)
 
     def get_closed_candles(self, symbol: str, timeframe: str, count: int) -> List[Candle]:
-        src = self._m15_history if timeframe == "M15" else self._h4_history
+        if timeframe == "M15":
+            src = self._m15_history
+        elif timeframe == "H4":
+            src = self._h4_history
+        elif timeframe == "H1":
+            src = _resample_h1(self._m15_history)
+        else:
+            raise ValueError(f"Unsupported timeframe: {timeframe}")
         return src[-count:] if len(src) > count else list(src)
 
     def calc_pip_value_per_lot(self, symbol: str, ref_price: float, pip_size: float) -> float:

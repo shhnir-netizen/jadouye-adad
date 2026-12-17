@@ -66,6 +66,10 @@ class StrategyPreset:
     fixed_sl_pips: float = 0.0
     require_rejection_candle: bool = False
     use_calibrated_weights: bool = False
+    timeframe: str = "M15"
+    all_weekday_hours: bool = False
+    default_max_trades_per_day: Optional[int] = None
+    rsi2_threshold: float = 5.0
     # Optional preset-level defaults for quantitative thresholds
     default_adx_h4_max: float = 20.0
     default_ema50_slope_atr_max: float = 0.35
@@ -148,6 +152,40 @@ STRATEGY_PRESETS: Dict[StrategyMode, StrategyPreset] = {
         default_range_pos_low=0.30,
         default_range_pos_high=0.70,
         default_rejection_wick_body_ratio=1.2,
+    ),
+    # D1 H1 Z+RSI Mean Reversion (351 trades / 2y, 3.3/wk, DD 3.5%, survives 1.5p cost)
+    # IS +1.71p, OOS +1.32p (PF 1.20, t=+1.53); BOTH BUY (+1.98p) and SELL (+0.32p) positive
+    StrategyMode.H1_MR: StrategyPreset(
+        name=StrategyMode.H1_MR,
+        min_tp_pips=25.0,
+        tp_atr_mult=1.0,
+        sl_tp_ratio=1.0,
+        max_bars_held=24,  # 24 H1 bars
+        require_sma_distance=False,
+        fixed_tp_pips=25.0,
+        fixed_sl_pips=25.0,
+        timeframe="H1",
+        all_weekday_hours=True,
+        default_max_trades_per_day=4,
+        default_zscore_threshold=2.0,
+        default_rsi_oversold=35.0,
+        default_rsi_overbought=65.0,
+    ),
+    # D6 H1 RSI(2)<5 Mean Reversion (480 trades / 2y, 4.6/wk, PF 1.22, t=+2.01, DD 5.3%)
+    # IS +1.28p, OOS +2.03p after 0.8p cost
+    StrategyMode.H1_RSI2: StrategyPreset(
+        name=StrategyMode.H1_RSI2,
+        min_tp_pips=20.0,
+        tp_atr_mult=1.0,
+        sl_tp_ratio=1.0,
+        max_bars_held=24,  # 24 H1 bars
+        require_sma_distance=False,
+        fixed_tp_pips=20.0,
+        fixed_sl_pips=20.0,
+        timeframe="H1",
+        all_weekday_hours=True,
+        default_max_trades_per_day=4,
+        rsi2_threshold=5.0,
     ),
 }
 
@@ -326,7 +364,13 @@ def load_config(
         max_weekly_drawdown_pct=_get_float(
             merged, "MAX_WEEKLY_DRAWDOWN_PCT", base_risk.max_weekly_drawdown_pct
         ),
-        max_trades_per_day=_get_int(merged, "MAX_TRADES_PER_DAY", base_risk.max_trades_per_day),
+        max_trades_per_day=_get_int(
+            merged,
+            "MAX_TRADES_PER_DAY",
+            preset.default_max_trades_per_day
+            if preset.default_max_trades_per_day is not None
+            else base_risk.max_trades_per_day,
+        ),
         max_consecutive_losses=_get_int(
             merged, "MAX_CONSECUTIVE_LOSSES", base_risk.max_consecutive_losses
         ),

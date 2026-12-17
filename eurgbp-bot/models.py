@@ -24,6 +24,8 @@ class StrategyMode(str, Enum):
     MODE_B = "mode_b"
     CALIBRATED = "calibrated"
     CALIBRATED_WIDE = "calibrated_wide"
+    H1_MR = "h1_mr"
+    H1_RSI2 = "h1_rsi2"
 
 
 class RiskProfileName(str, Enum):
