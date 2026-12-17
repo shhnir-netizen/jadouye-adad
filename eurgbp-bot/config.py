@@ -103,7 +103,10 @@ STRATEGY_PRESETS: Dict[StrategyMode, StrategyPreset] = {
         require_sma_distance=False,
     ),
     # Data-calibrated on 50,000 real EUR/GBP M15 bars (Dec 2024 - Dec 2026)
-    # G5_adx25_w1.2_15/15_b24: IS +1.52p (PF 1.35), OOS +1.41p (PF 1.40) after 0.8p cost
+    # Verified via official causal backtest.py (next-bar-open, bid/ask, SL-before-TP):
+    #   def (cooldown 5d/2L): 99T, 56.6% WR, PF 1.28, DD 1.84%, IS PF 1.17 / OOS PF 1.50
+    #   nocd (~0.9-1.0p):    126T, 56.4% WR, PF 1.33, DD 1.70%, IS PF 1.35 / OOS PF 1.28
+    #   nc08 (0.8p cost):    126T, 57.9% WR, PF 1.38, DD 1.63%, IS PF 1.39 / OOS PF 1.34
     StrategyMode.CALIBRATED: StrategyPreset(
         name=StrategyMode.CALIBRATED,
         min_tp_pips=15.0,
@@ -153,8 +156,10 @@ STRATEGY_PRESETS: Dict[StrategyMode, StrategyPreset] = {
         default_range_pos_high=0.70,
         default_rejection_wick_body_ratio=1.2,
     ),
-    # D1 H1 Z+RSI Mean Reversion (351 trades / 2y, 3.3/wk, DD 3.5%, survives 1.5p cost)
-    # IS +1.71p, OOS +1.32p (PF 1.20, t=+1.53); BOTH BUY (+1.98p) and SELL (+0.32p) positive
+    # Experimental H1 Z+RSI Mean Reversion (official causal backtest.py on 50k real M15 bars):
+    #   def (cooldown 5d/2L): 192T, 51.6% WR, PF 0.99, DD 2.53%, IS PF 1.11 / OOS PF 0.72
+    #   nocd (~0.9-1.0p):    351T, 51.9% WR, PF 1.04, DD 3.03%, IS PF 1.06 / OOS PF 1.02 (thin edge!)
+    #   nc08 (0.8p cost):    351T, 52.4% WR, PF 1.06, DD 2.89%, IS PF 1.08 / OOS PF 1.04
     StrategyMode.H1_MR: StrategyPreset(
         name=StrategyMode.H1_MR,
         min_tp_pips=25.0,
@@ -171,8 +176,10 @@ STRATEGY_PRESETS: Dict[StrategyMode, StrategyPreset] = {
         default_rsi_oversold=35.0,
         default_rsi_overbought=65.0,
     ),
-    # D6 H1 RSI(2)<5 Mean Reversion (480 trades / 2y, 4.6/wk, PF 1.22, t=+2.01, DD 5.3%)
-    # IS +1.28p, OOS +2.03p after 0.8p cost
+    # Experimental H1 RSI(2)<5 (official causal backtest.py on 50k real M15 bars — REJECTED / OOS NEGATIVE):
+    #   def (cooldown 5d/2L): 219T, 48.9% WR, PF 1.05, DD 3.45%, IS PF 1.15 / OOS PF 0.89
+    #   nocd (~0.9-1.0p):    528T, 50.6% WR, PF 0.98, DD 5.81%, IS PF 1.03 / OOS PF 0.88
+    #   nc08 (0.8p cost):    528T, 50.6% WR, PF 1.00, DD 5.55%, IS PF 1.04 / OOS PF 0.90
     StrategyMode.H1_RSI2: StrategyPreset(
         name=StrategyMode.H1_RSI2,
         min_tp_pips=20.0,
