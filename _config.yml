@@ -1,8 +1,0 @@
-# The public site serves only generated release assets, not editable source or build tools.
-exclude:
-  - source
-  - scripts
-  - tests
-  - node_modules
-  - package.json
-  - package-lock.json
