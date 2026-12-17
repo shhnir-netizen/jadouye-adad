@@ -14,11 +14,20 @@ const people = [
   { id: 'h', full_name: 'یک' },
   { id: 'i', full_name: 'یک' },
 ];
-const ids = ctx.findSimilarNameIds(people);
+const ids = ctx.findSimilarNameGroups(people);
 for (const id of ['a','b','c','d','e','g']) assert.ok(ids.has(id), `expected flag ${id}`);
 for (const id of ['f','h','i']) assert.ok(!ids.has(id), `unexpected flag ${id}`);
+assert.equal(ids.get('a').hue, ids.get('b').hue);
+assert.equal(ids.get('c').hue, ids.get('d').hue);
+assert.equal(ids.get('c').hue, ids.get('e').hue);
+assert.notEqual(ids.get('a').hue, ids.get('c').hue);
+const reversed = ctx.findSimilarNameGroups([...people].reverse());
+assert.equal(ids.get('a').hue, reversed.get('a').hue);
+assert.equal(ids.get('c').hue, reversed.get('c').hue);
+const transitive = ctx.findSimilarNameGroups([{id:'x',full_name:'ahmadab'},{id:'y',full_name:'ahmadac'},{id:'z',full_name:'ahmadcc'}]);
+assert.equal(transitive.get('x').hue, transitive.get('z').hue);
 assert.equal(ctx.normalizePersonName('عَلـی\u200cرضايي'), ctx.normalizePersonName('علی رضایی'));
 assert.equal(ctx.similarNameDistance('abcdefgh','abcxefgh',1), true);
 assert.equal(ctx.similarNameDistance('abcdefgh','xyzxefgh',2), false);
-assert.equal(ctx.findSimilarNameIds([{id: 1, full_name:'علی رضایی'}]).size, 0);
+assert.equal(ctx.findSimilarNameGroups([{id: 1, full_name:'علی رضایی'}]).size, 0);
 console.log('Similar-name normalization and matching tests passed');
