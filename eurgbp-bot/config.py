@@ -62,6 +62,23 @@ class StrategyPreset:
     sl_tp_ratio: float
     max_bars_held: int
     require_sma_distance: bool
+    fixed_tp_pips: float = 0.0
+    fixed_sl_pips: float = 0.0
+    require_rejection_candle: bool = False
+    use_calibrated_weights: bool = False
+    # Optional preset-level defaults for quantitative thresholds
+    default_adx_h4_max: float = 20.0
+    default_ema50_slope_atr_max: float = 0.35
+    default_atr_ratio_min: float = 0.60
+    default_atr_ratio_max: float = 1.35
+    default_score_threshold: int = 85
+    default_zscore_threshold: float = 2.0
+    default_rsi_oversold: float = 30.0
+    default_rsi_overbought: float = 70.0
+    default_er_max: float = 0.30
+    default_range_pos_low: float = 0.25
+    default_range_pos_high: float = 0.75
+    default_rejection_wick_body_ratio: float = 1.5
 
 
 STRATEGY_PRESETS: Dict[StrategyMode, StrategyPreset] = {
@@ -80,6 +97,57 @@ STRATEGY_PRESETS: Dict[StrategyMode, StrategyPreset] = {
         sl_tp_ratio=1.0,
         max_bars_held=20,  # 5 hours on M15
         require_sma_distance=False,
+    ),
+    # Data-calibrated on 50,000 real EUR/GBP M15 bars (Dec 2024 - Dec 2026)
+    # G5_adx25_w1.2_15/15_b24: IS +1.52p (PF 1.35), OOS +1.41p (PF 1.40) after 0.8p cost
+    StrategyMode.CALIBRATED: StrategyPreset(
+        name=StrategyMode.CALIBRATED,
+        min_tp_pips=15.0,
+        tp_atr_mult=1.0,
+        sl_tp_ratio=1.0,
+        max_bars_held=24,  # 6 hours on M15
+        require_sma_distance=False,
+        fixed_tp_pips=15.0,
+        fixed_sl_pips=15.0,
+        require_rejection_candle=True,
+        use_calibrated_weights=True,
+        default_adx_h4_max=25.0,
+        default_ema50_slope_atr_max=0.50,
+        default_atr_ratio_min=0.55,
+        default_atr_ratio_max=1.50,
+        default_score_threshold=70,
+        default_zscore_threshold=2.0,
+        default_rsi_oversold=35.0,
+        default_rsi_overbought=65.0,
+        default_er_max=0.45,
+        default_range_pos_low=0.30,
+        default_range_pos_high=0.70,
+        default_rejection_wick_body_ratio=1.2,
+    ),
+    # G5_adx25_w1.2_15/25_b20: IS +1.16p (PF 1.25), OOS +1.82p (PF 1.65) after 0.8p cost
+    StrategyMode.CALIBRATED_WIDE: StrategyPreset(
+        name=StrategyMode.CALIBRATED_WIDE,
+        min_tp_pips=15.0,
+        tp_atr_mult=1.0,
+        sl_tp_ratio=25.0 / 15.0,
+        max_bars_held=20,  # 5 hours on M15
+        require_sma_distance=False,
+        fixed_tp_pips=15.0,
+        fixed_sl_pips=25.0,
+        require_rejection_candle=True,
+        use_calibrated_weights=True,
+        default_adx_h4_max=25.0,
+        default_ema50_slope_atr_max=0.50,
+        default_atr_ratio_min=0.55,
+        default_atr_ratio_max=1.50,
+        default_score_threshold=70,
+        default_zscore_threshold=2.0,
+        default_rsi_oversold=35.0,
+        default_rsi_overbought=65.0,
+        default_er_max=0.45,
+        default_range_pos_low=0.30,
+        default_range_pos_high=0.70,
+        default_rejection_wick_body_ratio=1.2,
     ),
 }
 
@@ -247,6 +315,7 @@ def load_config(
 
     exec_mode = ExecutionMode(_get(merged, "EXECUTION_MODE", "paper").lower())
     strat_mode = StrategyMode(_get(merged, "STRATEGY_MODE", "mode_a").lower())
+    preset = STRATEGY_PRESETS[strat_mode]
     profile_name = RiskProfileName(_get(merged, "RISK_PROFILE", "standard").lower())
 
     base_risk = RISK_PROFILES[profile_name]
@@ -289,18 +358,20 @@ def load_config(
         max_cost_to_tp_ratio=_get_float(merged, "MAX_COST_TO_TP_RATIO", 0.08),
         max_spread_pips=_get_float(merged, "MAX_SPREAD_PIPS", 1.2),
         max_slippage_points=_get_int(merged, "MAX_SLIPPAGE_POINTS", 15),
-        adx_h4_max=_get_float(merged, "ADX_H4_MAX", 20.0),
-        ema50_slope_atr_max=_get_float(merged, "EMA50_SLOPE_ATR_MAX", 0.35),
-        atr_ratio_min=_get_float(merged, "ATR_RATIO_MIN", 0.60),
-        atr_ratio_max=_get_float(merged, "ATR_RATIO_MAX", 1.35),
-        score_threshold=_get_int(merged, "SCORE_THRESHOLD", 85),
-        zscore_threshold=_get_float(merged, "ZSCORE_THRESHOLD", 2.0),
-        rsi_oversold=_get_float(merged, "RSI_OVERSOLD", 30.0),
-        rsi_overbought=_get_float(merged, "RSI_OVERBOUGHT", 70.0),
-        er_max=_get_float(merged, "ER_MAX", 0.30),
-        range_pos_low=_get_float(merged, "RANGE_POS_LOW", 0.25),
-        range_pos_high=_get_float(merged, "RANGE_POS_HIGH", 0.75),
-        rejection_wick_body_ratio=_get_float(merged, "REJECTION_WICK_BODY_RATIO", 1.5),
+        adx_h4_max=_get_float(merged, "ADX_H4_MAX", preset.default_adx_h4_max),
+        ema50_slope_atr_max=_get_float(merged, "EMA50_SLOPE_ATR_MAX", preset.default_ema50_slope_atr_max),
+        atr_ratio_min=_get_float(merged, "ATR_RATIO_MIN", preset.default_atr_ratio_min),
+        atr_ratio_max=_get_float(merged, "ATR_RATIO_MAX", preset.default_atr_ratio_max),
+        score_threshold=_get_int(merged, "SCORE_THRESHOLD", preset.default_score_threshold),
+        zscore_threshold=_get_float(merged, "ZSCORE_THRESHOLD", preset.default_zscore_threshold),
+        rsi_oversold=_get_float(merged, "RSI_OVERSOLD", preset.default_rsi_oversold),
+        rsi_overbought=_get_float(merged, "RSI_OVERBOUGHT", preset.default_rsi_overbought),
+        er_max=_get_float(merged, "ER_MAX", preset.default_er_max),
+        range_pos_low=_get_float(merged, "RANGE_POS_LOW", preset.default_range_pos_low),
+        range_pos_high=_get_float(merged, "RANGE_POS_HIGH", preset.default_range_pos_high),
+        rejection_wick_body_ratio=_get_float(
+            merged, "REJECTION_WICK_BODY_RATIO", preset.default_rejection_wick_body_ratio
+        ),
         calendar_path=_resolve(_get(merged, "CALENDAR_PATH", "data/economic_calendar.json")),
         news_blackout_minutes=_get_int(merged, "NEWS_BLACKOUT_MINUTES", 60),
         news_filter_fail_closed=_get_bool(merged, "NEWS_FILTER_FAIL_CLOSED", False),

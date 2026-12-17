@@ -174,7 +174,11 @@ def main(argv: Optional[list[str]] = None) -> int:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--env", type=Path, default=argparse.SUPPRESS, help="Path to .env file")
     common.add_argument("--exec-mode", choices=["paper", "mt5_demo", "live"], default=argparse.SUPPRESS)
-    common.add_argument("--strategy", choices=["mode_a", "mode_b"], default=argparse.SUPPRESS)
+    common.add_argument(
+        "--strategy",
+        choices=["mode_a", "mode_b", "calibrated", "calibrated_wide"],
+        default=argparse.SUPPRESS,
+    )
     common.add_argument("--risk", choices=["conservative", "standard", "moderate"], default=argparse.SUPPRESS)
 
     parser = argparse.ArgumentParser(

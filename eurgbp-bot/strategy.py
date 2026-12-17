@@ -158,11 +158,15 @@ def evaluate_signal(
     assert sma20_now is not None and z_now is not None and z_prev is not None
     assert rsi_now is not None and rsi_prev is not None and er_now is not None and rp_now is not None
 
-    # Dynamic TP & SL
+    # Dynamic or calibrated fixed TP & SL
     preset = cfg.strategy_preset
     atr_pips = atr_m15_now / pip_size
-    tp_pips = max(preset.min_tp_pips, preset.tp_atr_mult * atr_pips)
-    sl_pips = tp_pips * preset.sl_tp_ratio
+    if preset.fixed_tp_pips > 0 and preset.fixed_sl_pips > 0:
+        tp_pips = preset.fixed_tp_pips
+        sl_pips = preset.fixed_sl_pips
+    else:
+        tp_pips = max(preset.min_tp_pips, preset.tp_atr_mult * atr_pips)
+        sl_pips = tp_pips * preset.sl_tp_ratio
 
     # Cost-to-TP Kill-Switch
     total_cost_pips = spread_pips + cfg.commission_pips_roundturn
@@ -186,19 +190,24 @@ def evaluate_signal(
     )
 
     # Scoring (0-100)
+    if preset.use_calibrated_weights:
+        w_z, w_rsi, w_er, w_rp, w_rej = 30, 25, 15, 15, 15
+    else:
+        w_z, w_rsi, w_er, w_rp, w_rej = 30, 20, 20, 15, 15
+
     score_buy = (
-        (30 if z_prev <= -cfg.zscore_threshold else 0)
-        + (20 if min(rsi_prev, rsi_now) <= cfg.rsi_oversold else 0)
-        + (20 if er_now < cfg.er_max else 0)
-        + (15 if rp_now <= cfg.range_pos_low else 0)
-        + (15 if rej_bull else 0)
+        (w_z if z_prev <= -cfg.zscore_threshold else 0)
+        + (w_rsi if min(rsi_prev, rsi_now) <= cfg.rsi_oversold else 0)
+        + (w_er if er_now < cfg.er_max else 0)
+        + (w_rp if rp_now <= cfg.range_pos_low else 0)
+        + (w_rej if rej_bull else 0)
     )
     score_sell = (
-        (30 if z_prev >= cfg.zscore_threshold else 0)
-        + (20 if max(rsi_prev, rsi_now) >= cfg.rsi_overbought else 0)
-        + (20 if er_now < cfg.er_max else 0)
-        + (15 if rp_now >= cfg.range_pos_high else 0)
-        + (15 if rej_bear else 0)
+        (w_z if z_prev >= cfg.zscore_threshold else 0)
+        + (w_rsi if max(rsi_prev, rsi_now) >= cfg.rsi_overbought else 0)
+        + (w_er if er_now < cfg.er_max else 0)
+        + (w_rp if rp_now >= cfg.range_pos_high else 0)
+        + (w_rej if rej_bear else 0)
     )
 
     metrics: Dict[str, float] = {
@@ -226,11 +235,16 @@ def evaluate_signal(
     note = ""
 
     if not reasons:
-        buy_ok = score_buy >= cfg.score_threshold
-        sell_ok = score_sell >= cfg.score_threshold
+        buy_ok = score_buy >= cfg.score_threshold and (not preset.require_rejection_candle or rej_bull)
+        sell_ok = score_sell >= cfg.score_threshold and (not preset.require_rejection_candle or rej_bear)
         if buy_ok and sell_ok:
-            reasons.append("ambiguous_dual_signal")
-        elif buy_ok:
+            if score_buy > score_sell:
+                sell_ok = False
+            elif score_sell > score_buy:
+                buy_ok = False
+            else:
+                reasons.append("ambiguous_dual_signal")
+        if buy_ok and not reasons:
             if preset.require_sma_distance:
                 room_pips = (sma20_now - last_bar.close) / pip_size
                 if room_pips < preset.min_tp_pips:
@@ -243,7 +257,7 @@ def evaluate_signal(
             else:
                 side = Side.BUY
                 note = f"BUY Z-regime reversion score={score_buy}"
-        elif sell_ok:
+        elif sell_ok and not reasons:
             if preset.require_sma_distance:
                 room_pips = (last_bar.close - sma20_now) / pip_size
                 if room_pips < preset.min_tp_pips:

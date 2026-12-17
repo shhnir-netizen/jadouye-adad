@@ -169,6 +169,37 @@ class TestStrategy(unittest.TestCase):
         self.assertFalse(sig.allowed)
         self.assertTrue(any("insufficient_bars" in r for r in sig.kill_switch_reasons))
 
+    def test_calibrated_presets_apply_defaults_and_require_rejection(self) -> None:
+        dt = datetime(2025, 1, 15, 10, 0, tzinfo=timezone.utc)
+        m15 = _build_m15_buy_setup(dt)
+        h4 = _build_flat_h4(80, center=0.86000, amp=0.0030)
+
+        cfg_cal = load_config(overrides={"STRATEGY_MODE": "calibrated"}, base_dir=self.base)
+        self.assertEqual(cfg_cal.adx_h4_max, 25.0)
+        self.assertEqual(cfg_cal.score_threshold, 70)
+        self.assertEqual(cfg_cal.er_max, 0.45)
+        self.assertEqual(cfg_cal.rsi_oversold, 35.0)
+        sig_cal = evaluate_signal(cfg_cal, m15, h4, pip_size=0.0001, spread_pips=0.3, now_utc=dt)
+        self.assertTrue(sig_cal.allowed, f"calibrated failed: {sig_cal.kill_switch_reasons}")
+        self.assertEqual(sig_cal.tp_pips, 15.0)
+        self.assertEqual(sig_cal.sl_pips, 15.0)
+        self.assertEqual(sig_cal.max_bars_held, 24)
+
+        cfg_wide = load_config(overrides={"STRATEGY_MODE": "calibrated_wide"}, base_dir=self.base)
+        sig_wide = evaluate_signal(cfg_wide, m15, h4, pip_size=0.0001, spread_pips=0.3, now_utc=dt)
+        self.assertTrue(sig_wide.allowed)
+        self.assertEqual(sig_wide.tp_pips, 15.0)
+        self.assertEqual(sig_wide.sl_pips, 25.0)
+        self.assertEqual(sig_wide.max_bars_held, 20)
+
+        # Strip lower wick on final candle -> calibrated MUST reject even if score >= 70
+        no_wick = list(m15)
+        last = no_wick[-1]
+        no_wick[-1] = Candle(last.timestamp, last.open, last.high, last.open, last.close)
+        sig_no_rej = evaluate_signal(cfg_cal, no_wick, h4, pip_size=0.0001, spread_pips=0.3, now_utc=dt)
+        self.assertFalse(sig_no_rej.allowed)
+        self.assertIsNone(sig_no_rej.side)
+
 
 if __name__ == "__main__":
     unittest.main()
